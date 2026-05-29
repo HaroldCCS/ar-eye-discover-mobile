@@ -1,0 +1,67 @@
+# ⚠️  Mover este archivo a .github/workflows/build-ios.yml en la raíz del repo.
+# GitHub Actions solo lee workflows desde .github/workflows/ en el root.
+#
+# Requisitos adicionales para iOS:
+#   - Cuenta Apple Developer ($99/año)
+#   - En expo.dev: configurar las credenciales de signing (EAS lo guía)
+#   - Secret EXPO_TOKEN en GitHub
+
+name: Build iOS IPA
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "ar-eye-demo/mobile/**"
+  workflow_dispatch:
+
+jobs:
+  build:
+    name: EAS Build — iOS IPA
+    runs-on: ubuntu-latest   # EAS compila en sus propios Mac runners
+
+    steps:
+      # ── 1. Checkout ─────────────────────────────────────────────────────
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # ── 2. Node ─────────────────────────────────────────────────────────
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+          cache-dependency-path: ar-eye-demo/mobile/package-lock.json
+
+      # ── 3. Install deps ──────────────────────────────────────────────────
+      - name: Install dependencies
+        working-directory: ar-eye-demo/mobile
+        run: npm install
+
+      # ── 4. EAS CLI ───────────────────────────────────────────────────────
+      - name: Install EAS CLI
+        run: npm install -g eas-cli
+
+      # ── 5. Build IPA on Expo servers ─────────────────────────────────────
+      # profile: preview → distribution: internal (Ad Hoc, no App Store needed)
+      # El IPA se descarga directo desde expo.dev o con TestFlight
+      - name: EAS Build iOS (preview IPA)
+        working-directory: ar-eye-demo/mobile
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          EXPO_PUBLIC_BACKEND_URL: ${{ secrets.BACKEND_URL }}
+        run: |
+          eas build \
+            --platform ios \
+            --profile preview \
+            --non-interactive \
+            --output ./build/ar-eye.ipa
+
+      # ── 6. Upload IPA as workflow artifact ────────────────────────────────
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ar-eye-ios-${{ github.sha }}
+          path: ar-eye-demo/mobile/build/ar-eye.ipa
+          retention-days: 14

@@ -1,0 +1,47 @@
+{
+  "expo": {
+    "name": "AR-Eye",
+    "slug": "ar-eye-demo",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "scheme": "areye",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "dark",
+    "splash": {
+      "image": "./assets/splash.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#060c14"
+    },
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "com.areye.demo",
+      "infoPlist": {
+        "NSCameraUsageDescription": "AR-Eye needs camera access to identify objects around you.",
+        "NSPhotoLibraryUsageDescription": "AR-Eye may save captured frames for analysis."
+      }
+    },
+    "android": {
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#060c14"
+      },
+      "package": "com.areye.demo",
+      "permissions": [
+        "android.permission.CAMERA"
+      ]
+    },
+    "plugins": [
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "AR-Eye needs camera access to identify objects around you."
+        }
+      ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "YOUR_EAS_PROJECT_ID"
+      }
+    }
+  }
+}
