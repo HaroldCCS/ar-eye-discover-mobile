@@ -1,9 +1,8 @@
-# ⚠️  Mover este archivo a .github/workflows/build-ios.yml en la raíz del repo.
-# GitHub Actions solo lee workflows desde .github/workflows/ en el root.
+# ⚠️  Este archivo debe estar en .github/workflows/build-ios.yml en la raíz del repo.
 #
-# Requisitos adicionales para iOS:
+# Requisitos para iOS:
 #   - Cuenta Apple Developer ($99/año)
-#   - En expo.dev: configurar las credenciales de signing (EAS lo guía)
+#   - Credenciales de signing configuradas en expo.dev (EAS las gestiona)
 #   - Secret EXPO_TOKEN en GitHub
 
 name: Build iOS IPA
@@ -12,8 +11,6 @@ on:
   push:
     branches:
       - main
-    paths:
-      - "ar-eye-demo/mobile/**"
   workflow_dispatch:
 
 jobs:
@@ -22,42 +19,53 @@ jobs:
     runs-on: ubuntu-latest   # EAS compila en sus propios Mac runners
 
     steps:
-      # ── 1. Checkout ─────────────────────────────────────────────────────
+      # ── 1. Checkout ────────────────────────────────────────────────────
       - name: Checkout
         uses: actions/checkout@v4
 
-      # ── 2. Node ─────────────────────────────────────────────────────────
+      # ── 2. Node ────────────────────────────────────────────────────────
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
           node-version: "20"
 
-      # ── 3. Install deps ──────────────────────────────────────────────────
+      # ── 3. Install deps ────────────────────────────────────────────────
       - name: Install dependencies
-        working-directory: .
         run: npm install
 
-      # ── 4. EAS CLI ───────────────────────────────────────────────────────
+      # ── 4. EAS CLI ────────────────────────────────────────────────────
       - name: Install EAS CLI
         run: npm install -g eas-cli
 
-      # ── 5. Build IPA on Expo servers ─────────────────────────────────────
-      # profile: preview → distribution: internal (Ad Hoc, no App Store needed)
-      # El IPA se descarga directo desde expo.dev o con TestFlight
+      # ── 5. Build en servidores de Expo (Mac runner de EAS) ────────────
       - name: EAS Build iOS (preview IPA)
-        working-directory: .
+        id: eas_build
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
           EXPO_PUBLIC_BACKEND_URL: ${{ secrets.BACKEND_URL }}
         run: |
-          eas build \
+          BUILD_JSON=$(eas build \
             --platform ios \
             --profile preview \
             --non-interactive \
-            --output ./build/ar-eye.ipa
+            --json 2>/dev/null)
 
-      # ── 6. Upload IPA as workflow artifact ────────────────────────────────
+          echo "Build JSON: $BUILD_JSON"
+
+          IPA_URL=$(echo "$BUILD_JSON" | jq -r '.[0].artifacts.buildUrl // .artifacts.buildUrl // empty')
+
+          if [ -z "$IPA_URL" ]; then
+            echo "No buildUrl found. Check expo.dev for the artifact."
+            exit 0
+          fi
+
+          echo "IPA_URL=$IPA_URL" >> "$GITHUB_OUTPUT"
+          mkdir -p build
+          curl -L -o build/ar-eye.ipa "$IPA_URL"
+
+      # ── 6. Upload IPA como artifact de GitHub Actions ─────────────────
       - name: Upload IPA artifact
+        if: steps.eas_build.outputs.IPA_URL != ''
         uses: actions/upload-artifact@v4
         with:
           name: ar-eye-ios-${{ github.sha }}

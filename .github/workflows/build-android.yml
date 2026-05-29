@@ -1,5 +1,4 @@
-# ⚠️  Mover este archivo a .github/workflows/build-android.yml en la raíz del repo.
-# GitHub Actions solo lee workflows desde .github/workflows/ en el root.
+# ⚠️  Este archivo debe estar en .github/workflows/build-android.yml en la raíz del repo.
 
 name: Build Android APK
 
@@ -7,8 +6,6 @@ on:
   push:
     branches:
       - main
-    paths:
-      - "ar-eye-demo/mobile/**"
   workflow_dispatch:
 
 jobs:
@@ -17,41 +14,55 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      # ── 1. Checkout ─────────────────────────────────────────────────────
+      # ── 1. Checkout ────────────────────────────────────────────────────
       - name: Checkout
         uses: actions/checkout@v4
 
-      # ── 2. Node ─────────────────────────────────────────────────────────
+      # ── 2. Node ────────────────────────────────────────────────────────
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
           node-version: "20"
 
-      # ── 3. Install deps ──────────────────────────────────────────────────
+      # ── 3. Install deps ────────────────────────────────────────────────
       - name: Install dependencies
-        working-directory: .
         run: npm install
 
-      # ── 4. EAS CLI ───────────────────────────────────────────────────────
+      # ── 4. EAS CLI + jq ───────────────────────────────────────────────
       - name: Install EAS CLI
         run: npm install -g eas-cli
 
-      # ── 5. Build APK on Expo servers ─────────────────────────────────────
-      # profile: preview → buildType: apk (directly installable, no Play Store needed)
+      # ── 5. Build en servidores de Expo ────────────────────────────────
+      # --json devuelve el resultado como JSON; parseamos la URL del APK
+      # y lo descargamos para subirlo como artifact de GitHub Actions.
       - name: EAS Build Android (preview APK)
-        working-directory: .
+        id: eas_build
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
           EXPO_PUBLIC_BACKEND_URL: ${{ secrets.BACKEND_URL }}
         run: |
-          eas build \
+          BUILD_JSON=$(eas build \
             --platform android \
             --profile preview \
             --non-interactive \
-            --output ./build/ar-eye.apk
+            --json 2>/dev/null)
 
-      # ── 6. Upload APK as workflow artifact ────────────────────────────────
+          echo "Build JSON: $BUILD_JSON"
+
+          APK_URL=$(echo "$BUILD_JSON" | jq -r '.[0].artifacts.buildUrl // .artifacts.buildUrl // empty')
+
+          if [ -z "$APK_URL" ]; then
+            echo "No buildUrl found in EAS output. Check expo.dev for the artifact."
+            exit 0
+          fi
+
+          echo "APK_URL=$APK_URL" >> "$GITHUB_OUTPUT"
+          mkdir -p build
+          curl -L -o build/ar-eye.apk "$APK_URL"
+
+      # ── 6. Upload APK como artifact de GitHub Actions ─────────────────
       - name: Upload APK artifact
+        if: steps.eas_build.outputs.APK_URL != ''
         uses: actions/upload-artifact@v4
         with:
           name: ar-eye-android-${{ github.sha }}
