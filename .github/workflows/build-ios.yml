@@ -1,10 +1,3 @@
-# ⚠️  Este archivo debe estar en .github/workflows/build-ios.yml en la raíz del repo.
-#
-# Requisitos para iOS:
-#   - Cuenta Apple Developer ($99/año)
-#   - Credenciales de signing configuradas en expo.dev (EAS las gestiona)
-#   - Secret EXPO_TOKEN en GitHub
-
 name: Build iOS IPA
 
 on:
@@ -16,58 +9,51 @@ on:
 jobs:
   build:
     name: EAS Build — iOS IPA
-    runs-on: ubuntu-latest   # EAS compila en sus propios Mac runners
+    runs-on: ubuntu-latest
 
     steps:
-      # ── 1. Checkout ────────────────────────────────────────────────────
       - name: Checkout
         uses: actions/checkout@v4
 
-      # ── 2. Node ────────────────────────────────────────────────────────
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
           node-version: "20"
 
-      # ── 3. Install deps ────────────────────────────────────────────────
       - name: Install dependencies
         run: npm install
 
-      # ── 4. EAS CLI ────────────────────────────────────────────────────
-      - name: Install EAS CLI
-        run: npm install -g eas-cli
+      - uses: expo/expo-github-action@v8
+        with:
+          eas-version: latest
+          token: ${{ secrets.EXPO_TOKEN }}
 
-      # ── 5. Build en servidores de Expo (Mac runner de EAS) ────────────
-      - name: EAS Build iOS (preview IPA)
-        id: eas_build
+      - name: EAS Build iOS
         env:
-          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
           EXPO_PUBLIC_BACKEND_URL: ${{ secrets.BACKEND_URL }}
+        run: eas build --platform ios --profile preview --non-interactive
+
+      - name: Download IPA & upload artifact
         run: |
-          BUILD_JSON=$(eas build \
+          ARTIFACT_URL=$(eas build:list \
             --platform ios \
-            --profile preview \
+            --limit 1 \
+            --json \
             --non-interactive \
-            --json 2>/dev/null)
+            2>/dev/null | jq -r '.[0].artifacts.buildUrl // empty')
 
-          echo "Build JSON: $BUILD_JSON"
-
-          IPA_URL=$(echo "$BUILD_JSON" | jq -r '.[0].artifacts.buildUrl // .artifacts.buildUrl // empty')
-
-          if [ -z "$IPA_URL" ]; then
-            echo "No buildUrl found. Check expo.dev for the artifact."
-            exit 0
+          if [ -n "$ARTIFACT_URL" ]; then
+            mkdir -p build
+            curl -L -o build/ar-eye.ipa "$ARTIFACT_URL"
+            echo "IPA downloaded: build/ar-eye.ipa"
+          else
+            echo "Build available at expo.dev (no URL in response)"
           fi
 
-          echo "IPA_URL=$IPA_URL" >> "$GITHUB_OUTPUT"
-          mkdir -p build
-          curl -L -o build/ar-eye.ipa "$IPA_URL"
-
-      # ── 6. Upload IPA como artifact de GitHub Actions ─────────────────
       - name: Upload IPA artifact
-        if: steps.eas_build.outputs.IPA_URL != ''
         uses: actions/upload-artifact@v4
         with:
           name: ar-eye-ios-${{ github.sha }}
           path: build/ar-eye.ipa
+          if-no-files-found: warn
           retention-days: 14

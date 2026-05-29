@@ -1,5 +1,3 @@
-# ⚠️  Este archivo debe estar en .github/workflows/build-android.yml en la raíz del repo.
-
 name: Build Android APK
 
 on:
@@ -14,57 +12,51 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      # ── 1. Checkout ────────────────────────────────────────────────────
       - name: Checkout
         uses: actions/checkout@v4
 
-      # ── 2. Node ────────────────────────────────────────────────────────
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
           node-version: "20"
 
-      # ── 3. Install deps ────────────────────────────────────────────────
       - name: Install dependencies
         run: npm install
 
-      # ── 4. EAS CLI + jq ───────────────────────────────────────────────
-      - name: Install EAS CLI
-        run: npm install -g eas-cli
+      # Oficial Expo action: instala EAS CLI y autentica con EXPO_TOKEN
+      - uses: expo/expo-github-action@v8
+        with:
+          eas-version: latest
+          token: ${{ secrets.EXPO_TOKEN }}
 
-      # ── 5. Build en servidores de Expo ────────────────────────────────
-      # --json devuelve el resultado como JSON; parseamos la URL del APK
-      # y lo descargamos para subirlo como artifact de GitHub Actions.
-      - name: EAS Build Android (preview APK)
-        id: eas_build
+      # Build en servidores de Expo (profile preview = APK directo instalable)
+      - name: EAS Build Android
         env:
-          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
           EXPO_PUBLIC_BACKEND_URL: ${{ secrets.BACKEND_URL }}
+        run: eas build --platform android --profile preview --non-interactive
+
+      # Descarga el APK del último build y lo sube como artifact
+      - name: Download APK & upload artifact
         run: |
-          BUILD_JSON=$(eas build \
+          ARTIFACT_URL=$(eas build:list \
             --platform android \
-            --profile preview \
+            --limit 1 \
+            --json \
             --non-interactive \
-            --json 2>/dev/null)
+            2>/dev/null | jq -r '.[0].artifacts.buildUrl // empty')
 
-          echo "Build JSON: $BUILD_JSON"
-
-          APK_URL=$(echo "$BUILD_JSON" | jq -r '.[0].artifacts.buildUrl // .artifacts.buildUrl // empty')
-
-          if [ -z "$APK_URL" ]; then
-            echo "No buildUrl found in EAS output. Check expo.dev for the artifact."
-            exit 0
+          if [ -n "$ARTIFACT_URL" ]; then
+            mkdir -p build
+            curl -L -o build/ar-eye.apk "$ARTIFACT_URL"
+            echo "APK downloaded: build/ar-eye.apk"
+          else
+            echo "Build available at expo.dev (no URL in response)"
           fi
 
-          echo "APK_URL=$APK_URL" >> "$GITHUB_OUTPUT"
-          mkdir -p build
-          curl -L -o build/ar-eye.apk "$APK_URL"
-
-      # ── 6. Upload APK como artifact de GitHub Actions ─────────────────
       - name: Upload APK artifact
-        if: steps.eas_build.outputs.APK_URL != ''
         uses: actions/upload-artifact@v4
         with:
           name: ar-eye-android-${{ github.sha }}
           path: build/ar-eye.apk
+          if-no-files-found: warn
           retention-days: 14
