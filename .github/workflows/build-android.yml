@@ -29,7 +29,7 @@ jobs:
 
       # ── 3. Install deps ──────────────────────────────────────────────────
       - name: Install dependencies
-        working-directory: ar-eye-demo/mobile
+        working-directory: .
         run: npm install
 
       # ── 4. EAS CLI ───────────────────────────────────────────────────────
@@ -39,7 +39,7 @@ jobs:
       # ── 5. Build APK on Expo servers ─────────────────────────────────────
       # profile: preview → buildType: apk (directly installable, no Play Store needed)
       - name: EAS Build Android (preview APK)
-        working-directory: ar-eye-demo/mobile
+        working-directory: .
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
           EXPO_PUBLIC_BACKEND_URL: ${{ secrets.BACKEND_URL }}
@@ -55,5 +55,5 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: ar-eye-android-${{ github.sha }}
-          path: ar-eye-demo/mobile/build/ar-eye.apk
+          path: build/ar-eye.apk
           retention-days: 14
